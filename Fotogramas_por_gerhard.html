@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="es" data-bs-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Generador de Fotogramas de Video</title>
+  <!-- Bootstrap 5.3 -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <style>
+    body { min-height: 100vh; }
+    .app-title { letter-spacing: .2px; }
+    .card { border-radius: 1rem; }
+    .btn-icon { display: inline-flex; align-items: center; gap:.5rem; }
+    .monospace { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
+    #videoPreview { width: 100%; max-height: 360px; background: #000; border-radius: .75rem; }
+    #log { max-height: 240px; overflow:auto; font-size: .95rem; }
+    .footer-note { opacity:.8; }
+  </style>
+</head>
+<body>
+  <div class="container py-4">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <h1 class="app-title h3 m-0">🎬 Generador de Fotogramas de Vídeo por Gerhard883</h1>
+      <div class="form-check form-switch">
+        <input class="form-check-input" type="checkbox" role="switch" id="themeSwitch">
+        <label class="form-check-label" for="themeSwitch">Modo oscuro</label>
+      </div>
+    </div>
+
+    <div class="row g-4">
+      <!-- Panel de controles -->
+      <div class="col-lg-5">
+        <div class="card shadow-sm">
+          <div class="card-body">
+            <h2 class="h5">1) Configuración</h2>
+
+            <div class="mb-3">
+              <label for="videoFile" class="form-label">Archivo de vídeo</label>
+              <input class="form-control" type="file" id="videoFile" accept="video/*">
+              <div class="form-text">Selecciona un archivo local (MP4, WebM, etc.).</div>
+            </div>
+
+            <div class="mb-3">
+              <label class="form-label">Carpeta de destino</label><br>
+              <button id="pickDirBtn" class="btn btn-outline-primary btn-sm btn-icon" type="button">
+                <span class="bi bi-folder2-open"></span> Elegir carpeta
+              </button>
+              <small id="dirStatus" class="d-block mt-2 text-muted">(opcional) Usa esta opción en Chrome/Edge para guardar cada imagen directamente en una carpeta.</small>
+            </div>
+
+            <div class="row g-3">
+              <div class="col-6">
+                <label for="formatSelect" class="form-label">Formato</label>
+                <select id="formatSelect" class="form-select">
+                  <option value="image/png">PNG</option>
+                  <option value="image/jpeg">JPG</option>
+                </select>
+              </div>
+              <div class="col-6" id="jpgQualityGroup" style="display:none;">
+                <label for="jpgQuality" class="form-label">Calidad JPG</label>
+                <input type="range" class="form-range" id="jpgQuality" min="0.1" max="1" step="0.05" value="0.9">
+                <div class="d-flex justify-content-between"><small>0.1</small><small id="jpgQualityVal">0.90</small><small>1.0</small></div>
+              </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+              <div class="col-12">
+                <label for="intervalInput" class="form-label">Cada (intervalo entre fotogramas)</label>
+                <input id="intervalInput" type="text" class="form-control" placeholder="30 o 00:30">
+                <div class="form-text">Ingresa segundos (p. ej. <span class="monospace">30</span>) o tiempo <span class="monospace">mm:ss</span> / <span class="monospace">hh:mm:ss</span>.</div>
+              </div>
+              <div class="col-6">
+                <label for="startTime" class="form-label">Desde</label>
+                <input id="startTime" type="time" class="form-control" step="1" value="00:00:00">
+              </div>
+              <div class="col-6">
+                <label for="endTime" class="form-label">Hasta</label>
+                <input id="endTime" type="time" class="form-control" step="1">
+              </div>
+            </div>
+
+            <div class="row g-3 mt-1">
+              <div class="col-8">
+                <label for="prefixInput" class="form-label">Prefijo de archivo</label>
+                <input id="prefixInput" type="text" class="form-control" value="frame">
+              </div>
+              <div class="col-4">
+                <label for="paddingInput" class="form-label">Relleno (# dígitos)</label>
+                <input id="paddingInput" type="number" class="form-control" min="2" max="6" value="4">
+              </div>
+            </div>
+
+            <div class="d-grid gap-2 mt-4">
+              <button id="generateBtn" class="btn btn-primary btn-lg" type="button">Generar fotogramas</button>
+              <button id="cancelBtn" class="btn btn-outline-secondary" type="button" disabled>Cancelar</button>
+            </div>
+
+            <div class="mt-4">
+              <label class="form-label">Progreso</label>
+              <div class="progress" role="progressbar" aria-label="Progreso" aria-valuemin="0" aria-valuemax="100">
+                <div id="progressBar" class="progress-bar" style="width: 0%">0%</div>
+              </div>
+              <small id="progressInfo" class="text-muted d-block mt-2">—</small>
+            </div>
+          </div>
+        </div>
+
+        <p class="mt-3 footer-note small">💡 Si tu navegador no permite elegir carpeta, al finalizar podrás descargar un ZIP con todos los fotogramas.</p>
+      </div>
+
+      <!-- Vista previa y registro -->
+      <div class="col-lg-7">
+        <div class="card shadow-sm mb-4">
+          <div class="card-body">
+            <h2 class="h5">2) Vista previa del vídeo</h2>
+            <video id="videoPreview" controls></video>
+            <div class="row mt-3 g-3">
+              <div class="col-6"><strong>Resolución:</strong> <span id="videoRes">—</span></div>
+              <div class="col-6"><strong>Duración:</strong> <span id="videoDur">—</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card shadow-sm">
+          <div class="card-body">
+                        <a href="https://www.youtube.com/@gerhard883">Suscríbete en Youtube</a><br><br>
+            <h2 class="h5">3) Registro</h2>
+            <div id="log" class="border rounded p-2 bg-body-tertiary"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <canvas id="workCanvas" class="d-none"></canvas>
+  </div>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <!-- JSZip (fallback ZIP) -->
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+
+  <script>
+    // ===== Utilidades de tiempo =====
+    function parseTimeFlexible(val) {
+      // Acepta: "90" (segundos) o "mm:ss" o "hh:mm:ss"
+      if (val == null) return NaN;
+      const s = String(val).trim();
+      if (!s) return NaN;
+      if (!s.includes(":")) {
+        const n = Number(s.replace(",", "."));
+        return Number.isFinite(n) ? n : NaN;
+      }
+      const parts = s.split(":").map(p => Number(p));
+      if (parts.some(n => !Number.isFinite(n))) return NaN;
+      let secs = 0;
+      if (parts.length === 2) {
+        const [m, s] = parts;
+        secs = m * 60 + s;
+      } else if (parts.length === 3) {
+        const [h, m, s2] = parts;
+        secs = h * 3600 + m * 60 + s2;
+      } else {
+        return NaN;
+      }
+      return secs;
+    }
+
+    function timeInputToSeconds(inputEl) {
+      // input type=time devuelve "HH:MM:SS" o "HH:MM"
+      const v = inputEl.value?.trim() || "";
+      return parseTimeFlexible(v || "0");
+    }
+
+    function formatHMS(totalSec) {
+      totalSec = Math.max(0, Math.floor(totalSec));
+      const h = Math.floor(totalSec / 3600);
+      const m = Math.floor((totalSec % 3600) / 60);
+      const s = totalSec % 60;
+      const pad = (n) => n.toString().padStart(2, '0');
+      return `${pad(h)}:${pad(m)}:${pad(s)}`;
+    }
+
+    // ===== Elementos =====
+    const themeSwitch = document.getElementById('themeSwitch');
+    const videoFile = document.getElementById('videoFile');
+    const pickDirBtn = document.getElementById('pickDirBtn');
+    const dirStatus = document.getElementById('dirStatus');
+    const formatSelect = document.getElementById('formatSelect');
+    const jpgQualityGroup = document.getElementById('jpgQualityGroup');
+    const jpgQuality = document.getElementById('jpgQuality');
+    const jpgQualityVal = document.getElementById('jpgQualityVal');
+    const intervalInput = document.getElementById('intervalInput');
+    const startTime = document.getElementById('startTime');
+    const endTime = document.getElementById('endTime');
+    const prefixInput = document.getElementById('prefixInput');
+    const paddingInput = document.getElementById('paddingInput');
+    const generateBtn = document.getElementById('generateBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const progressBar = document.getElementById('progressBar');
+    const progressInfo = document.getElementById('progressInfo');
+
+    const video = document.getElementById('videoPreview');
+    const videoRes = document.getElementById('videoRes');
+    const videoDur = document.getElementById('videoDur');
+    const workCanvas = document.getElementById('workCanvas');
+    const logBox = document.getElementById('log');
+
+    let dirHandle = null;
+    let cancelFlag = false;
+
+    // ===== Tema (oscuro/claro) =====
+    function applyTheme(dark) {
+      document.documentElement.setAttribute('data-bs-theme', dark ? 'dark' : 'light');
+      themeSwitch.checked = !!dark;
+      localStorage.setItem('videoFrames.theme', dark ? 'dark' : 'light');
+    }
+    (function initTheme(){
+      const saved = localStorage.getItem('videoFrames.theme');
+      applyTheme(saved === 'dark');
+    })();
+    themeSwitch.addEventListener('change', () => applyTheme(themeSwitch.checked));
+
+    // ===== UI helpers =====
+    function log(msg) {
+      const time = new Date().toLocaleTimeString();
+      const p = document.createElement('div');
+      p.textContent = `[${time}] ${msg}`;
+      logBox.appendChild(p);
+      logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function setProgress(current, total) {
+      const pct = total ? Math.round((current/total)*100) : 0;
+      progressBar.style.width = pct + '%';
+      progressBar.textContent = pct + '%';
+      progressInfo.textContent = `${current} / ${total} fotogramas`;
+    }
+
+    function zeroPad(n, width) { return String(n).padStart(width, '0'); }
+
+    async function verifyPermission(handle, readWrite) {
+      const opts = { mode: readWrite ? 'readwrite' : 'read' };
+      if ((await handle.queryPermission(opts)) === 'granted') return true;
+      if ((await handle.requestPermission(opts)) === 'granted') return true;
+      return false;
+    }
+
+    // ===== Cargar vídeo local =====
+    videoFile.addEventListener('change', async () => {
+      const file = videoFile.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      video.src = url;
+      log(`Vídeo cargado: ${file.name}`);
+
+      await new Promise((res, rej) => {
+        function ready(){
+          video.removeEventListener('loadedmetadata', ready);
+          res();
+        }
+        video.addEventListener('loadedmetadata', ready);
+      });
+
+      videoRes.textContent = `${video.videoWidth} × ${video.videoHeight}`;
+      videoDur.textContent = formatHMS(video.duration);
+      endTime.value = formatHMS(Math.floor(video.duration));
+    });
+
+    // ===== Elegir carpeta destino (File System Access API) =====
+    pickDirBtn.addEventListener('click', async () => {
+      if (!window.showDirectoryPicker) {
+        dirStatus.innerHTML = '<span class="text-warning">Tu navegador no soporta seleccionar carpeta. Se usará descarga ZIP.</span>';
+        return;
+      }
+      try {
+        const handle = await window.showDirectoryPicker();
+        const ok = await verifyPermission(handle, true);
+        if (!ok) throw new Error('Permiso denegado');
+        dirHandle = handle;
+        const name = handle.name || '(carpeta)';
+        dirStatus.innerHTML = `<span class="text-success">Carpeta seleccionada:</span> <span class="monospace">${name}</span>`;
+        log(`Carpeta seleccionada: ${name}`);
+      } catch (err) {
+        log(`No se pudo seleccionar carpeta: ${err.message}`);
+      }
+    });
+
+    // ===== Formato y calidad =====
+    formatSelect.addEventListener('change', () => {
+      const isJpg = formatSelect.value === 'image/jpeg';
+      jpgQualityGroup.style.display = isJpg ? '' : 'none';
+    });
+    jpgQuality.addEventListener('input', () => {
+      jpgQualityVal.textContent = Number(jpgQuality.value).toFixed(2);
+    });
+
+    // ===== Generación de fotogramas =====
+    async function seekTo(timeSec) {
+      return new Promise((resolve, reject) => {
+        function onSeeked() {
+          video.removeEventListener('seeked', onSeeked);
+          resolve();
+        }
+        function onError(e) {
+          video.removeEventListener('error', onError);
+          reject(e);
+        }
+        video.addEventListener('seeked', onSeeked, { once:true });
+        video.addEventListener('error', onError, { once:true });
+        video.currentTime = Math.min(Math.max(0, timeSec), Math.max(0, video.duration - 0.001));
+      });
+    }
+
+    function buildTimesArray(startSec, endSec, stepSec) {
+      const times = [];
+      for (let t = startSec; t <= endSec + 1e-6; t += stepSec) times.push(Math.min(t, endSec));
+      return times;
+    }
+
+    async function saveBlobToDir(blob, filename) {
+      const fileHandle = await dirHandle.getFileHandle(filename, { create: true });
+      const writable = await fileHandle.createWritable();
+      await writable.write(blob);
+      await writable.close();
+    }
+
+    async function generateFrames() {
+      // Validaciones
+      const file = videoFile.files?.[0];
+      if (!file) { alert('Selecciona un archivo de vídeo.'); return; }
+      if (!Number.isFinite(video.duration) || video.duration <= 0) {
+        alert('El vídeo aún no está listo. Intenta de nuevo.'); return; }
+
+      const stepSec = parseTimeFlexible(intervalInput.value);
+      if (!Number.isFinite(stepSec) || stepSec <= 0) { alert('Intervalo inválido. Usa segundos o hh:mm:ss.'); return; }
+
+      let startSec = timeInputToSeconds(startTime);
+      let endSec = timeInputToSeconds(endTime);
+      if (!Number.isFinite(startSec)) startSec = 0;
+      if (!Number.isFinite(endSec) || endSec <= 0) endSec = Math.floor(video.duration);
+      // Asegurar límites dentro del vídeo
+      startSec = Math.max(0, Math.min(startSec, video.duration));
+      endSec = Math.max(0, Math.min(endSec, video.duration));
+      if (endSec < startSec) {
+        const tmp = startSec; startSec = endSec; endSec = tmp;
+      }
+
+      const times = buildTimesArray(startSec, endSec, stepSec);
+      if (times.length === 0) { alert('No hay tiempos a procesar con ese intervalo.'); return; }
+
+      const prefix = (prefixInput.value || 'frame').trim();
+      const pad = Math.min(6, Math.max(2, Number(paddingInput.value) || 4));
+      const mime = formatSelect.value;
+      const quality = mime === 'image/jpeg' ? Number(jpgQuality.value) : undefined;
+
+      // Preparar canvas
+      workCanvas.width = video.videoWidth || 1920;
+      workCanvas.height = video.videoHeight || 1080;
+      const ctx = workCanvas.getContext('2d');
+
+      // Fallback ZIP si no hay carpeta
+      const useZip = !dirHandle || !window.showDirectoryPicker;
+      const zip = useZip ? new JSZip() : null;
+
+      setProgress(0, times.length);
+      cancelFlag = false;
+      generateBtn.disabled = true; cancelBtn.disabled = false;
+      log(`Iniciando: ${times.length} fotogramas (${prefix}-0001 …) | ${mime}${quality?` q=${quality}`:''}`);
+
+      for (let i = 0; i < times.length; i++) {
+        if (cancelFlag) { log('Proceso cancelado por el usuario.'); break; }
+        const t = times[i];
+        try {
+          await seekTo(t);
+          ctx.drawImage(video, 0, 0, workCanvas.width, workCanvas.height);
+          const blob = await new Promise(res => workCanvas.toBlob(res, mime, quality));
+          const name = `${prefix}-${zeroPad(i+1, pad)}${mime === 'image/png' ? '.png' : '.jpg'}`;
+
+          if (useZip) {
+            zip.file(name, blob);
+          } else {
+            await saveBlobToDir(blob, name);
+          }
+          log(`✔ ${name} @ ${formatHMS(t)}`);
+          setProgress(i+1, times.length);
+        } catch (e) {
+          log(`⚠ Error en ${formatHMS(t)}: ${e.message || e}`);
+        }
+      }
+
+      if (!cancelFlag && useZip) {
+        const zipBlob = await zip.generateAsync({ type: 'blob' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(zipBlob);
+        const base = (file.name || 'frames').replace(/\.[^.]+$/, '');
+        a.download = `${base}-frames.zip`;
+        a.click();
+        URL.revokeObjectURL(a.href);
+        log('ZIP generado y descargado.');
+      }
+
+      generateBtn.disabled = false; cancelBtn.disabled = true;
+      if (!cancelFlag) log('Proceso finalizado.');
+    }
+
+    generateBtn.addEventListener('click', generateFrames);
+    cancelBtn.addEventListener('click', () => { cancelFlag = true; });
+
+    // Estimar número de fotogramas al cambiar parámetros
+    function updateEstimate() {
+      const stepSec = parseTimeFlexible(intervalInput.value);
+      if (!Number.isFinite(stepSec) || stepSec <= 0 || !Number.isFinite(video.duration)) {
+        progressInfo.textContent = '—';
+        return;
+      }
+      let startSec = timeInputToSeconds(startTime);
+      let endSec = timeInputToSeconds(endTime);
+      if (!Number.isFinite(startSec)) startSec = 0;
+      if (!Number.isFinite(endSec) || endSec <= 0) endSec = Math.floor(video.duration);
+      startSec = Math.max(0, Math.min(startSec, video.duration));
+      endSec = Math.max(0, Math.min(endSec, video.duration));
+      if (endSec < startSec) { const tmp = startSec; startSec = endSec; endSec = tmp; }
+      const count = Math.floor((endSec - startSec) / stepSec) + 1;
+      if (count > 0) progressInfo.textContent = `~${count} fotogramas estimados`;
+    }
+    [intervalInput, startTime, endTime].forEach(el => el.addEventListener('input', updateEstimate));
+  </script>
+</body>
+</html>
